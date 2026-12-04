@@ -10,10 +10,10 @@ function placeholder(label="Menu"){return "data:image/svg+xml;charset=UTF-8,"+en
 if(configured()){client=window.TPG_STABILITY.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY);$("#connectionInfo").textContent="ເຊື່ອມຕໍ່ Supabase configuration ແລ້ວ"}
 else{$("#loginStatus").textContent="ກະລຸນາໃສ່ Publishable Key ໃນ config.js";$("#connectionInfo").textContent="ຍັງບໍ່ໄດ້ໃສ່ Publishable Key"}
 
-async function checkSession(){if(!client)return;const b=document.getElementById('loginButton');if(b.disabled)return;b.disabled=true;try{document.getElementById('loginStatus').textContent='Connecting...';const session=await window.TPG_STABILITY.ensureSession();if(!session)throw new Error('No session');await showDashboard(session.user)}catch(e){document.getElementById('loginPanel').hidden=false;document.getElementById('loginStatus').textContent=e.message||String(e)}finally{b.disabled=false}}
-document.getElementById('loginButton').onclick=checkSession;
-async function showDashboard(user){$("#loginPanel").hidden=true;$("#dashboard").hidden=false;$("#logoutButton").hidden=true;$("#adminUser").textContent=user.email||"Admin";await Promise.all([loadCategories(),loadMenus(),loadBookings(),loadRestaurantSettings()])}
-document.getElementById('logoutButton').onclick=()=>location.reload();
+async function checkSession(){if(!client)return;const session=await window.TPG_STABILITY.ensureSession();if(session)showDashboard(session.user)}
+$("#loginButton").onclick=async()=>{if(!client)return;$("#loginStatus").textContent="ກຳລັງເຂົ້າລະບົບ...";const {data,error}=await client.auth.signInWithPassword({email:$("#loginEmail").value.trim(),password:$("#loginPassword").value});if(error)$("#loginStatus").textContent=error.message;else showDashboard(data.user)}
+async function showDashboard(user){$("#loginPanel").hidden=true;$("#dashboard").hidden=false;$("#logoutButton").hidden=false;$("#adminUser").textContent=user.email||"Admin";await Promise.all([loadCategories(),loadMenus(),loadBookings(),loadRestaurantSettings()])}
+$("#logoutButton").onclick=async()=>{await client.auth.signOut();location.reload()}
 
 document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x===b));document.querySelectorAll(".tab-panel").forEach(p=>p.classList.toggle("active",p.id===`panel-${b.dataset.tab}`));if(b.dataset.tab==="calendar")renderCalendar()})
 

@@ -1,7 +1,7 @@
 <!doctype html><html lang="lo"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tum Pa Guay V8.5.2 Reports</title><link rel="stylesheet" href="reports.css"><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#062d20"></head><body>
 <header><div class="brand"><img src="logo.png" alt=""><div><b>Tum Pa Guay V8.5.2</b><small>Sales Reports & Backup</small></div></div><nav><a href="pos.html">POS</a><a href="admin.html">Dashboard</a><a href="index.html">Website</a><span id="userEmail"></span><button id="logout" hidden>Logout</button></nav></header>
 <main>
-<section id="login" class="login"><h1>V8.5.7 — No Login</h1><p>ກຳລັງເຊື່ອມຕໍ່...</p><p id="loginStatus" role="status"></p><button type="button" id="loginBtn">ລອງໃໝ່ / Retry</button></section>
+<section id="login" class="login"><h1>Login</h1><input id="email" type="email" placeholder="Email"><input id="password" type="password" placeholder="Password"><button id="loginBtn">Login</button><p id="loginStatus"></p></section>
 <section id="app" hidden>
 <div class="hero"><div><h1>ລາຍງານຍອດຂາຍ / Sales Reports</h1><p>ຄົ້ນຫາ, ກວດສອບ, ສົ່ງອອກ ແລະ ສຳຮອງປະຫວັດການຂາຍ</p></div><div class="actions"><button id="exportCsv">Export CSV</button><button id="backupJson">Backup JSON</button></div></div>
 <div class="filters">
@@ -13,4 +13,4 @@
 <section class="panel"><div class="panel-head"><div><h2>ຍອດຂາຍຕາມໝວດ</h2><small>Category sales summary</small></div></div><div id="categorySummary" class="category-summary"></div></section>
 <section class="panel bill-panel"><div class="panel-head"><h2>ປະຫວັດບິນ</h2><span id="resultInfo"></span></div><div class="table-wrap bill-table-wrap"><table class="bill-table"><thead><tr><th>Date</th><th>Bill</th><th>ຕູບ</th><th>Subtotal</th><th>Discount</th><th>VAT</th><th>Total</th><th>Payment</th></tr></thead><tbody id="rows"></tbody></table></div></section>
 </section></main>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="config.js"></script><script src="stability.js?v=857"></script><script src="reports.js?v=857"></script><script>if('serviceWorker'in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('service-worker.js').catch(console.error))}</script></body></html>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="config.js"></script><script src="stability.js"></script><script src="reports.js"></script><script>if('serviceWorker'in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('service-worker.js').catch(console.error))}</script></body></html>

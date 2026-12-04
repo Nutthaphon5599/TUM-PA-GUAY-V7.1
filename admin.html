@@ -11,7 +11,13 @@
   <div class="header-actions"><a href="pos.html">🧾 POS</a><a href="reports.html">📊 Reports</a><span id="adminUser"></span><button id="logoutButton" hidden>Logout</button><a href="index.html">← Website</a></div>
 </header>
 <main class="admin-shell">
-  <section class="login-card" id="loginPanel"><h1>V8.5.7 — No Login</h1><p>ກຳລັງເຊື່ອມຕໍ່...</p><p id="loginStatus" role="status"></p><button type="button" id="loginButton">ລອງໃໝ່ / Retry</button></section>
+  <section class="login-card" id="loginPanel">
+    <h1>Admin Login</h1>
+    <p>ເຂົ້າລະບົບດ້ວຍບັນຊີທີ່ສ້າງໃນ Supabase Authentication</p>
+    <label>Email<input id="loginEmail" type="email" autocomplete="username"></label>
+    <label>Password<input id="loginPassword" type="password" autocomplete="current-password"></label>
+    <button id="loginButton">Login</button><p id="loginStatus"></p>
+  </section>
 
   <section id="dashboard" hidden>
     <div class="dashboard-head">
@@ -109,7 +115,7 @@
   </section>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js"></script><script src="stability.js?v=857"></script>
-<script src="admin.js?v=857"></script>
+<script src="config.js"></script><script src="stability.js"></script>
+<script src="admin.js"></script>
 <script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("service-worker.js").catch(console.error))}</script></body>
 </html>

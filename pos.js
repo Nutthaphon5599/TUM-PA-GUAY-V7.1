@@ -20,7 +20,7 @@ async function refreshLocks(){
 }
 async function acquireTableLock(tableId){
   if(!tableId)return true;
-  if(lockedTableId===tableId){await heartbeatLock();return true}
+  if(lockedTableId===tableId){const ok=await heartbeatLock();if(ok)return true;lockedTableId=null;clearInterval(lockHeartbeat)}
   if(lockedTableId)await releaseTableLock();
   const {data,error}=await client.rpc('acquire_pos_table_lock',{p_table_id:tableId,p_device_id:DEVICE_ID,p_device_label:DEVICE_LABEL});
   if(error)throw error;
@@ -28,7 +28,7 @@ async function acquireTableLock(tableId){
 ທ່ານສາມາດເບິ່ງໄດ້ ແຕ່ບໍ່ສາມາດແກ້ໄຂພ້ອມກັນ`);return false}
   lockedTableId=tableId; startLockHeartbeat(); await refreshLocks(); return true;
 }
-async function heartbeatLock(){if(!lockedTableId||!client)return;await client.rpc('acquire_pos_table_lock',{p_table_id:lockedTableId,p_device_id:DEVICE_ID,p_device_label:DEVICE_LABEL})}
+async function heartbeatLock(){if(!lockedTableId||!client)return;const {data,error}=await client.rpc('acquire_pos_table_lock',{p_table_id:lockedTableId,p_device_id:DEVICE_ID,p_device_label:DEVICE_LABEL});if(error)throw error;return data?.ok===true}
 function startLockHeartbeat(){clearInterval(lockHeartbeat);lockHeartbeat=setInterval(()=>heartbeatLock().catch(console.warn),10000)}
 async function releaseTableLock(){
   clearInterval(lockHeartbeat);lockHeartbeat=null;
@@ -54,7 +54,7 @@ function setupRealtime(){
   if(!client||realtimeChannel)return;
   realtimeChannel=client.channel('tpg-pos-v855')
     .on('postgres_changes',{event:'*',schema:'public',table:'orders'},()=>loadOpenOrders().catch(console.warn))
-    .on('postgres_changes',{event:'*',schema:'public',table:'order_items'},payload=>{if(currentOrder?.id&&(payload.new?.order_id===currentOrder.id||payload.old?.order_id===currentOrder.id))openExistingOrder(currentOrder,true).catch(console.warn)})
+    
     .on('postgres_changes',{event:'*',schema:'public',table:'pos_table_locks'},()=>refreshLocks().catch(console.warn))
     .subscribe();
 }
@@ -73,9 +73,11 @@ else $('#loginStatus').textContent='ກະລຸນາກວດສອບ config.
 
 async function initSession(){if(!client)return;try{const session=await window.TPG_STABILITY.ensureSession();if(session)await enter(session.user)}catch(e){console.warn(e)}}
 $('#loginBtn').onclick=async()=>{if(!client)return;$('#loginStatus').textContent='ກຳລັງເຂົ້າລະບົບ...';const {data,error}=await client.auth.signInWithPassword({email:$('#email').value.trim(),password:$('#password').value});if(error)$('#loginStatus').textContent=error.message;else await enter(data.user)};
-$('#logoutBtn').onclick=async()=>{await client.auth.signOut();location.reload()};
+$('#logoutBtn').onclick=async()=>{await releaseTableLock().catch(console.warn);await client.auth.signOut();location.reload()};
 async function enter(u){
   try{
+    const access=await client.rpc("is_active_admin");
+    if(access.error || access.data!==true){await client.auth.signOut();throw new Error("Access denied: account must be an active admin in Supabase")}
     user=u;
     try{const {data:{session}}=await client.auth.getSession();pagehideAccessToken=session?.access_token||null}catch(_){}
     const cached=readMenuCache();
@@ -99,7 +101,7 @@ document.querySelectorAll('[data-view]').forEach(btn=>btn.onclick=async()=>{
   document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b===btn));
   document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id===`view-${btn.dataset.view}`));
   if(btn.dataset.view==='tables'){await loadOpenOrders();await loadTables();await refreshLocks()}
-  if(btn.dataset.view==='history')await loadHistory()
+  if(btn.dataset.view==='history'){try{await loadHistory()}catch(e){showError(e)}}
 });
 
 async function loadRestaurantSettings(){
@@ -122,7 +124,20 @@ async function loadTables(){
 }
 function renderTableSelect(){const old=$('#tableSelect').value;$('#tableSelect').innerHTML='<option value="">Takeaway</option>'+tables.map(t=>`<option value="${t.id}" data-number="${t.table_number}">ຕູບ ${t.table_number}</option>`).join('');if([...$('#tableSelect').options].some(o=>o.value===old))$('#tableSelect').value=old}
 async function loadOpenOrders(){const {data,error}=await client.from('orders').select('*').in('status',['open','ready_to_pay']).order('opened_at',{ascending:false});if(error)throw error;orders=data||[];renderTables();updateTableManager()}
-async function loadHistory(){const {data,error}=await client.from('orders').select('*').eq('status','paid').order('closed_at',{ascending:false}).limit(100);if(error)throw error;history=data||[];renderHistory()}
+let historyOffset=0,historyRequest=0;
+async function loadHistory(more=false){
+ const request=++historyRequest, offset=more?historyOffset:0, size=100;
+ const status=$('#historyStatus');status.textContent='Loading…';
+ try{
+ let q=client.from('orders').select('*').eq('status','paid');
+ const bill=$('#historySearch').value.trim();if(bill)q=q.ilike('order_number',`%${bill}%`);
+ const {data,error}=await q.order('closed_at',{ascending:false,nullsFirst:false}).order('id').range(offset,offset+size-1);
+ if(request!==historyRequest)return;if(error)throw error;
+ history=more?[...history,...(data||[])]:data||[];historyOffset=offset+(data||[]).length;renderHistory();
+ status.textContent=`${history.length} ບິນ • Supabase`;$('#moreHistory').hidden=(data||[]).length<size;
+ }catch(e){if(request===historyRequest){status.textContent='Load failed / ໂຫຼດບໍ່ສຳເລັດ';throw e}}
+}
+
 
 function filteredMenus(){const q=$('#menuSearch').value.trim().toLowerCase(),cat=$('#categoryFilter').value;return menus.filter(m=>(cat==='all'||m.category_id===cat)&&`${m.name_lo||''} ${m.name_th||''} ${m.name_en||''}`.toLowerCase().includes(q))}
 function ensureMenuImageObserver(){
@@ -188,7 +203,7 @@ async function createOrUpdateOrder(status='open'){
   const t=totals(),opt=$('#tableSelect').selectedOptions[0],tableId=$('#tableSelect').value||null,tableNumber=tableId?Number(opt.dataset.number):null;
   if(tableId && !(await acquireTableLock(tableId))) throw new Error('ຕູບນີ້ຖືກລັອກໂດຍອຸປະກອນອື່ນ');
   const payload={table_id:tableId,table_number:tableNumber,status,note:$('#orderNote').value.trim()||null,subtotal:t.subtotal,discount:t.discount,vat_rate:t.vatRate,vat_amount:t.vat,vat_mode:t.vatMode,grand_total:t.grand};
-  if(currentOrder?.id){const {error}=await client.from('orders').update(payload).eq('id',currentOrder.id);if(error)throw error;const {error:delError}=await client.from('order_items').delete().eq('order_id',currentOrder.id);if(delError)throw delError}
+  if(currentOrder?.id){const {error}=await client.from('orders').update(payload).eq('id',currentOrder.id).in('status',['open','ready_to_pay']).select('id').single();if(error)throw error;const {error:delError}=await client.from('order_items').delete().eq('order_id',currentOrder.id);if(delError)throw delError}
   else{payload.order_number=generateOrderNo();payload.opened_by=user.id;const {data,error}=await client.from('orders').insert(payload).select().single();if(error)throw error;currentOrder=data}
   const items=cart.map(x=>({...x,order_id:currentOrder.id}));const {error:itemError}=await client.from('order_items').insert(items);if(itemError)throw itemError;
   currentOrder={...currentOrder,...payload};updateOrderBadge();await loadOpenOrders();return currentOrder;
@@ -239,7 +254,18 @@ $('#checkoutBtn').onclick=async()=>{const b=$('#checkoutBtn');if(b.disabled)retu
 $('#finalizePaymentBtn').onclick=async()=>{try{if(!cart.length||!currentOrder?.id)throw new Error('ບໍ່ພົບບິນລໍຖ້າຊຳລະ');await createOrUpdateOrder('ready_to_pay');const t=totals();$('#payTotal').textContent=money(t.grand);$('#receivedAmount').value=Math.round(t.grand);calcChange();openCheckout()}catch(e){showError(e)}};
 function calcChange(){const t=totals(),received=Number($('#receivedAmount').value||0);$('#changeAmount').textContent=money(Math.max(0,received-t.grand))}
 $('#receivedAmount').oninput=calcChange;$('#paymentMethod').onchange=()=>{if($('#paymentMethod').value!=='cash')$('#receivedAmount').value=Math.round(totals().grand);calcChange()};
-$('#confirmPaymentBtn').onclick=async()=>{const b=$('#confirmPaymentBtn');if(b.disabled)return;lockButton(b,true,'ກຳລັງຊຳລະ...');try{if(!currentOrder?.id)throw new Error('ບໍ່ພົບບິນ ກະລຸນາກົດຄິດເງິນໃໝ່');if(currentOrder.table_id && lockedTableId!==currentOrder.table_id)throw new Error('ບິນນີ້ບໍ່ໄດ້ຖືກລັອກໂດຍອຸປະກອນນີ້');const {data:payCheck}=await client.from('orders').select('status').eq('id',currentOrder.id).single();if(payCheck?.status==='paid')throw new Error('ບິນນີ້ຊຳລະແລ້ວ');const t=totals(),method=$('#paymentMethod').value,received=Number($('#receivedAmount').value||0);if(method==='cash'&&received<t.grand)throw new Error('ເງິນຮັບບໍ່ພໍ');const payment={order_id:currentOrder.id,method,amount:t.grand,received_amount:received,change_amount:Math.max(0,received-t.grand),paid_by:user.id};lastPaymentDetails={...payment};const {error:pErr}=await client.from('payments').insert(payment);if(pErr)throw pErr;const closed=new Date().toISOString();const {data,error}=await client.from('orders').update({status:'paid',closed_by:user.id,closed_at:closed}).eq('id',currentOrder.id).select().single();if(error)throw error;lastPaidOrder=data;closeCheckout();showReceipt(data,t,'paid');loadPrinterSettings();if(printerSettings.autoPrintAfterPay){directPrintReceipt().catch(e=>showError(e))}await Promise.all([loadOpenOrders(),loadHistory()]);resetOrder(false)}catch(e){showError(e)}finally{lockButton(b,false)}};
+$('#confirmPaymentBtn').onclick=async()=>{
+ const b=$('#confirmPaymentBtn');if(b.disabled)return;lockButton(b,true,'ກຳລັງຊຳລະ...');
+ try{if(!currentOrder?.id)throw new Error('No active order');
+ if(currentOrder.table_id && !(await acquireTableLock(currentOrder.table_id)))throw new Error('Table locked');
+ const method=$('#paymentMethod').value,received=Number($('#receivedAmount').value||0);
+ const {data,error}=await client.rpc('v9_pay_order',{p_order_id:currentOrder.id,p_method:method,p_received:received,p_device_id:DEVICE_ID});if(error)throw error;
+ const o=data.order;lastPaidOrder=o;lastPaymentDetails=data.payment;closeCheckout();
+ showReceipt(o,{subtotal:Number(o.subtotal),discount:Number(o.discount),vat:Number(o.vat_amount),grand:Number(o.grand_total)},'paid');
+ loadPrinterSettings();if(printerSettings.autoPrintAfterPay)directPrintReceipt().catch(showError);
+ resetOrder(false);Promise.all([loadOpenOrders(),loadHistory()]).catch(showError);
+ }catch(e){showError(e)}finally{lockButton(b,false)}
+};
 
 function paymentMethodLabel(method){
   return ({cash:'ເງິນສົດ',bank_transfer:'ໂອນທະນາຄານ',qr:'QR',other:'ອື່ນໆ'})[method]||method||'-';
@@ -347,7 +373,18 @@ function receiptHtml(){const paper=$('.receipt-paper').cloneNode(true);paper.que
 async function directPrintReceipt(){loadPrinterSettings();if(!printerSettings.printerName){openPrinterModal();throw new Error('ກະລຸນາເລືອກປຣິນເຕີກ່ອນ')};await connectQz();const config=qz.configs.create(printerSettings.printerName,{copies:1,rasterize:true,margins:0,colorType:'grayscale'});await qz.print(config,[{type:'pixel',format:'html',flavor:'plain',data:receiptHtml()}]);const commands=[];if(printerSettings.openDrawer)commands.push('\x1B\x70\x00\x19\xFA');if(printerSettings.autoCut)commands.push('\x1D\x56\x00');if(commands.length)await qz.print(qz.configs.create(printerSettings.printerName),[{type:'raw',format:'command',flavor:'plain',data:commands.join('')}]);$('#printerStatus').textContent='ພິມສຳເລັດ'}
 loadPrinterSettings();
 
-function renderHistory(){$('#historyList').innerHTML=history.length?'':'<p class="empty">ຍັງບໍ່ມີປະຫວັດ</p>';history.forEach(o=>{const row=document.createElement('article');row.className='history-row';row.innerHTML=`<div><strong>${o.order_number}</strong><br><small>${new Date(o.closed_at||o.created_at).toLocaleString()} • ${o.table_number?'ຕູບ '+o.table_number:'Takeaway'}</small></div><b>${money(o.grand_total)}</b><button>ເບິ່ງ</button>`;row.querySelector('button').onclick=async()=>{try{const {data,error}=await client.from('order_items').select('*').eq('order_id',o.id);if(error)throw error;cart=(data||[]).map(x=>({item_name:x.item_name,unit_price:Number(x.unit_price),quantity:x.quantity}));showReceipt(o,{subtotal:Number(o.subtotal),discount:Number(o.discount),vat:Number(o.vat_amount),grand:Number(o.grand_total)},'paid');cart=[]}catch(e){showError(e)}};$('#historyList').appendChild(row)})}
+function renderHistory(){
+ const list=$('#historyList');list.replaceChildren();if(!history.length){list.textContent='ຍັງບໍ່ມີປະຫວັດ';return}
+ history.forEach(o=>{const row=document.createElement('article');row.className='history-row';
+ const info=document.createElement('div'),name=document.createElement('strong'),date=document.createElement('small'),total=document.createElement('b'),button=document.createElement('button');
+ name.textContent=o.order_number;date.textContent=`${new Date(o.closed_at||o.created_at).toLocaleString()} • ${o.table_number?'ຕູບ '+o.table_number:'Takeaway'}`;info.append(name,document.createElement('br'),date);total.textContent=money(o.grand_total);button.textContent='ເບິ່ງ';row.append(info,total,button);list.append(row);
+ button.onclick=async()=>{try{const [it,p]=await Promise.all([client.from('order_items').select('*').eq('order_id',o.id),client.from('payments').select('*').eq('order_id',o.id).order('paid_at',{ascending:false}).limit(1)]);if(it.error)throw it.error;if(p.error)throw p.error;
+ const oldCart=cart,oldPayment=lastPaymentDetails;try{cart=it.data||[];lastPaymentDetails=p.data?.[0]||null;showReceipt(o,{subtotal:Number(o.subtotal),discount:Number(o.discount),vat:Number(o.vat_amount),grand:Number(o.grand_total)},'paid')}finally{cart=oldCart;lastPaymentDetails=oldPayment}
+ }catch(e){showError(e)}}});
+}
+$('#moreHistory').onclick=()=>loadHistory(true).catch(showError);
+$('#historySearch').onkeydown=e=>{if(e.key==='Enter')loadHistory().catch(showError)};
+
 $('#refreshHistory').onclick=async()=>{try{await loadHistory()}catch(e){showError(e)}};
 function renderAll(){renderMenus();renderCart();renderTables();renderHistory();updateOrderBadge();updateTableManager()}
 initSession();

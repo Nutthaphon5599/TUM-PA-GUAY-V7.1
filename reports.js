@@ -25,8 +25,8 @@ function setupDateControl(id,pickerId){
   display.addEventListener("blur",()=>{if(!syncDateInput(id)){display.setCustomValidity("Use DD/MM/YYYY");}else display.setCustomValidity("")});
   picker.addEventListener("click",()=>{if(typeof input.showPicker==="function")input.showPicker();else input.click()});
 }
-function localStart(v){return new Date(v+"T00:00:00").toISOString()}
-function localEnd(v){return new Date(v+"T23:59:59.999").toISOString()}
+function localStart(v){return new Date(v+"T00:00:00+07:00").toISOString()}
+function localEnd(v){return new Date(v+"T23:59:59.999+07:00").toISOString()}
 function normalize(v){return String(v||"").trim().toLocaleLowerCase().replace(/\s+/g," ")}
 function setToday(){const d=new Date();$("#dateFrom").value=$("#dateTo").value=isoDate(d);syncDateDisplay("#dateFrom");syncDateDisplay("#dateTo")}
 function setMonth(){const d=new Date();$("#dateFrom").value=isoDate(new Date(d.getFullYear(),d.getMonth(),1));$("#dateTo").value=isoDate(d);syncDateDisplay("#dateFrom");syncDateDisplay("#dateTo")}
@@ -58,13 +58,14 @@ function menuForItemName(itemName){
 function itemFacts(){
   return items.map(x=>{const menu=menuForItemName(x.item_name);return {...x,category_id:menu?.category_id||"unknown",menu_name:menu?.name_lo||x.item_name||"Unknown"}});
 }
+async function fetchPages(build){const result=[];for(let start=0;;start+=100){const {data,error}=await build().range(start,start+99);if(error)throw error;result.push(...(data||[]));if((data||[]).length<100)return result}}
 async function loadReport(){
   try{
     if(!syncDateInput("#dateFrom")||!syncDateInput("#dateTo"))throw new Error("ກະລຸນາໃສ່ວັນທີແບບ DD/MM/YYYY");const from=$("#dateFrom").value,to=$("#dateTo").value;if(!from||!to)throw new Error("ກະລຸນາເລືອກວັນທີ");
-    let q=client.from("orders").select("*").eq("status","paid").gte("closed_at",localStart(from)).lte("closed_at",localEnd(to)).order("closed_at",{ascending:false}).limit(5000);
+    let q=client.from("orders").select("*").eq("status","paid").gte("closed_at",localStart(from)).lte("closed_at",localEnd(to)).order("closed_at",{ascending:false}).order("id");
     const bill=$("#billSearch").value.trim(),table=$("#tableSearch").value;if(bill)q=q.ilike("order_number",`%${bill}%`);if(table)q=q.eq("table_number",Number(table));
-    const {data,error}=await q;if(error)throw error;orders=data||[];const ids=orders.map(o=>o.id);payments=[];items=[];
-    if(ids.length){for(let i=0;i<ids.length;i+=200){const batch=ids.slice(i,i+200);const [p,it]=await Promise.all([client.from("payments").select("*").in("order_id",batch),client.from("order_items").select("*").in("order_id",batch)]);if(p.error)throw p.error;if(it.error)throw it.error;payments.push(...(p.data||[]));items.push(...(it.data||[]))}}
+    orders=await fetchPages(()=>q);const ids=orders.map(o=>o.id);payments=[];items=[];
+    if(ids.length){for(let i=0;i<ids.length;i+=200){const batch=ids.slice(i,i+200);const [p,it]=await Promise.all([fetchPages(()=>client.from("payments").select("*").in("order_id",batch).order("id")),fetchPages(()=>client.from("order_items").select("*").in("order_id",batch).order("id"))]);payments.push(...p);items.push(...it)}}
     render();
   }catch(e){alert(e.message||e);console.error(e)}
 }
@@ -91,10 +92,10 @@ function render(){
   $("#sales").textContent=money(sales);$("#bills").textContent=orders.length.toLocaleString();$("#vat").textContent=money(vat);$("#discount").textContent=money(discount);$("#average").textContent=money(orders.length?sales/orders.length:0);
   const pm={};payments.forEach(p=>pm[p.method]=(pm[p.method]||0)+Number(p.amount||0));$("#payments").innerHTML=Object.entries(pm).length?Object.entries(pm).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="metric-row"><span>${k}</span><b>${money(v)}</b></div>`).join(""):'<p class="empty">No payment data</p>';
   renderCategoryTabs();renderTopMenu();renderCategorySummary();
-  const payByOrder={};payments.forEach(p=>payByOrder[p.order_id]=p.method);$("#rows").innerHTML=orders.map(o=>`<tr><td data-label="ວັນທີ">${new Date(o.closed_at||o.created_at).toLocaleString("lo-LA")}</td><td data-label="Bill">${o.order_number}</td><td data-label="ຕູບ">${o.table_number||"Takeaway"}</td><td data-label="Subtotal">${money(o.subtotal)}</td><td data-label="Discount">${money(o.discount)}</td><td data-label="VAT">${money(o.vat_amount)}</td><td data-label="Total"><b>${money(o.grand_total)}</b></td><td data-label="Payment">${payByOrder[o.id]||"-"}</td></tr>`).join("")||'<tr><td colspan="8" class="empty">ບໍ່ພົບຂໍ້ມູນ</td></tr>';$("#resultInfo").textContent=`${orders.length.toLocaleString()} bills • limit 5,000`;
+  const payByOrder={};payments.forEach(p=>payByOrder[p.order_id]=p.method);$("#rows").innerHTML=orders.map(o=>`<tr><td data-label="ວັນທີ">${new Date(o.closed_at||o.created_at).toLocaleString("lo-LA")}</td><td data-label="Bill">${o.order_number}</td><td data-label="ຕູບ">${o.table_number||"Takeaway"}</td><td data-label="Subtotal">${money(o.subtotal)}</td><td data-label="Discount">${money(o.discount)}</td><td data-label="VAT">${money(o.vat_amount)}</td><td data-label="Total"><b>${money(o.grand_total)}</b></td><td data-label="Payment">${payByOrder[o.id]||"-"}</td></tr>`).join("")||'<tr><td colspan="8" class="empty">ບໍ່ພົບຂໍ້ມູນ</td></tr>';$("#resultInfo").textContent=`${orders.length.toLocaleString()} bills • Supabase`;
 }
 function csvEscape(v){return `"${String(v??"").replaceAll('"','""')}"`}
 function download(name,text,type){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 $("#exportCsv").onclick=()=>{const pay={};payments.forEach(p=>pay[p.order_id]=p.method);const rows=[["date","bill","table","subtotal","discount","vat","total","payment"],...orders.map(o=>[o.closed_at,o.order_number,o.table_number||"Takeaway",o.subtotal,o.discount,o.vat_amount,o.grand_total,pay[o.id]||""])];download(`tum-pa-guay-sales-${$("#dateFrom").value}-to-${$("#dateTo").value}.csv`,rows.map(r=>r.map(csvEscape).join(",")).join("\n"),"text/csv;charset=utf-8")};
-$("#backupJson").onclick=()=>download(`tum-pa-guay-backup-${new Date().toISOString().slice(0,10)}.json`,JSON.stringify({version:"8.5.2",exported_at:new Date().toISOString(),filters:{from:$("#dateFrom").value,to:$("#dateTo").value},orders,payments,order_items:items},null,2),"application/json");
+$("#backupJson").onclick=()=>download(`tum-pa-guay-backup-${new Date().toISOString().slice(0,10)}.json`,JSON.stringify({version:"9.0",exported_at:new Date().toISOString(),filters:{from:$("#dateFrom").value,to:$("#dateTo").value},orders,payments,order_items:items},null,2),"application/json");
 init();

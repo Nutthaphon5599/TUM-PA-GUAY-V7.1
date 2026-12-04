@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <title>Tum Pa Guay POS V8.5.6 Fix</title>
+  <title>Tum Pa Guay POS V9.0</title>
   <link rel="stylesheet" href="pos.css"><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#062d20">
 </head>
 <body>
 <header class="pos-header">
-  <div class="brand"><img src="logo.png" alt="PaGuay"><div><strong>Tum Pa Guay POS V8.5.6 Fix</strong><small>ຮັບອໍເດີ • ຈັດການຕູບ • ພິມໃບບິນ</small></div></div>
+  <div class="brand"><img src="logo.png" alt="PaGuay"><div><strong>Tum Pa Guay POS V9.0</strong><small>ຮັບອໍເດີ • ຈັດການຕູບ • ພິມໃບບິນ</small></div></div>
   <nav><a href="admin.html">Dashboard</a><a href="reports.html">Reports</a><a href="index.html">Website</a><span id="posUser"></span><button id="logoutBtn" hidden>Logout</button></nav>
 </header>
 <main>
@@ -69,7 +69,7 @@
       <div class="legend"><span class="free-dot">ວ່າງ</span><span class="busy-dot">ກຳລັງໃຊ້</span><span class="ready-dot">ລໍຖ້າຄິດເງິນ</span></div>
       <div id="tableGrid" class="table-grid"></div>
     </section>
-    <section id="view-history" class="view"><div class="section-head"><h2>ປະຫວັດໃບບິນ</h2><button id="refreshHistory">Refresh</button></div><div id="historyList" class="history-list"></div></section>
+    <section id="view-history" class="view"><div class="section-head"><h2>ປະຫວັດໃບບິນ</h2><button id="refreshHistory">Refresh</button></div><input id="historySearch" placeholder="ຄົ້ນຫາເລກບິນ / Bill number"><p id="historyStatus" role="status"></p><div id="historyList" class="history-list"></div><button id="moreHistory" hidden>ໂຫຼດເພີ່ມ / Load more</button></section>
   </section>
 </main>
 

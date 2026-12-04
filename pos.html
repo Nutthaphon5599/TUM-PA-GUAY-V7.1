@@ -3,21 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <title>Tum Pa Guay POS V8.5.6 Fix</title>
+  <title>Tum Pa Guay POS V8.5.7 No Login</title>
   <link rel="stylesheet" href="pos.css"><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#062d20">
 </head>
 <body>
 <header class="pos-header">
-  <div class="brand"><img src="logo.png" alt="PaGuay"><div><strong>Tum Pa Guay POS V8.5.6 Fix</strong><small>ຮັບອໍເດີ • ຈັດການຕູບ • ພິມໃບບິນ</small></div></div>
+  <div class="brand"><img src="logo.png" alt="PaGuay"><div><strong>Tum Pa Guay POS V8.5.7 No Login</strong><small>ຮັບອໍເດີ • ຈັດການຕູບ • ພິມໃບບິນ</small></div></div>
   <nav><a href="admin.html">Dashboard</a><a href="reports.html">Reports</a><a href="index.html">Website</a><span id="posUser"></span><button id="logoutBtn" hidden>Logout</button></nav>
 </header>
 <main>
-  <section id="loginPanel" class="login-card">
-    <h1>POS Login</h1><p>ເຂົ້າລະບົບດ້ວຍ Supabase Authentication</p>
-    <label>Email<input id="email" type="email" autocomplete="username"></label>
-    <label>Password<input id="password" type="password" autocomplete="current-password"></label>
-    <button id="loginBtn" class="primary">Login</button><p id="loginStatus"></p>
-  </section>
+  <section id="loginPanel" class="login-card"><h1>V8.5.7 — No Login</h1><p>ກຳລັງເຊື່ອມຕໍ່...</p><p id="loginStatus" role="status"></p><button type="button" id="loginBtn">ລອງໃໝ່ / Retry</button></section>
 
   <section id="posApp" hidden>
     <div class="topbar">
@@ -113,5 +108,5 @@
     <div class="receipt-totals"><p><span>Subtotal</span><b id="rSubtotal"></b></p><p><span>Discount</span><b id="rDiscount"></b></p><p><span>VAT</span><b id="rVat"></b></p><p class="grand"><span>Grand Total</span><b id="rTotal"></b></p></div><p class="thanks">ຂອບໃຈທີ່ມາອຸດໜູນ • Thank you</p>
   </div>
 </section>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="https://cdn.jsdelivr.net/npm/qz-tray@2.2.5/qz-tray.js"></script><script src="config.js"></script><script src="stability.js"></script><script src="pos.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="https://cdn.jsdelivr.net/npm/qz-tray@2.2.5/qz-tray.js"></script><script src="config.js"></script><script src="stability.js?v=857"></script><script src="pos.js?v=857"></script>
 <script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("service-worker.js").catch(console.error))}</script></body></html>

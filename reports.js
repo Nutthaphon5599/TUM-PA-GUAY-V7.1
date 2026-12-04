@@ -31,10 +31,10 @@ function normalize(v){return String(v||"").trim().toLocaleLowerCase().replace(/\
 function setToday(){const d=new Date();$("#dateFrom").value=$("#dateTo").value=isoDate(d);syncDateDisplay("#dateFrom");syncDateDisplay("#dateTo")}
 function setMonth(){const d=new Date();$("#dateFrom").value=isoDate(new Date(d.getFullYear(),d.getMonth(),1));$("#dateTo").value=isoDate(d);syncDateDisplay("#dateFrom");syncDateDisplay("#dateTo")}
 setupDateControl("#dateFrom","#dateFromPicker");setupDateControl("#dateTo","#dateToPicker");setMonth();$("#todayBtn").onclick=()=>{setToday();loadReport()};$("#monthBtn").onclick=()=>{setMonth();loadReport()};
-async function enter(u){user=u;$("#login").hidden=true;$("#app").hidden=false;$("#logout").hidden=false;$("#userEmail").textContent=u.email||"";await loadMenuMetadata();await loadReport()}
-async function init(){if(!client)return;const session=await window.TPG_STABILITY.ensureSession();if(session)await enter(session.user)}
-$("#loginBtn").onclick=async()=>{const {data,error}=await client.auth.signInWithPassword({email:$("#email").value.trim(),password:$("#password").value});if(error)$("#loginStatus").textContent=error.message;else enter(data.user)};
-$("#logout").onclick=async()=>{await client.auth.signOut();location.reload()};
+async function enter(u){user=u;$("#login").hidden=true;$("#app").hidden=false;$("#logout").hidden=true;$("#userEmail").textContent=u.email||"";await loadMenuMetadata();await loadReport()}
+async function init(){if(!client)return;const b=document.getElementById('loginBtn');if(b.disabled)return;b.disabled=true;try{document.getElementById('loginStatus').textContent='Connecting...';const session=await window.TPG_STABILITY.ensureSession();if(!session)throw new Error('No session');await enter(session.user)}catch(e){document.getElementById('login').hidden=false;document.getElementById('loginStatus').textContent=e.message||String(e)}finally{b.disabled=false}}
+document.getElementById('loginBtn').onclick=init;
+document.getElementById('logout').onclick=()=>location.reload();
 async function loadMenuMetadata(){
   const [c,m]=await Promise.all([
     client.from("categories").select("id,slug,name_lo,name_en,sort_order,active").eq("active",true).order("sort_order"),

@@ -1,6 +1,6 @@
 {
-  "name": "Tum Pa Guay POS V8.5.6 Fix",
-  "short_name": "TPG POS V8.5.6",
+  "name": "Tum Pa Guay POS V8.5.7 No Login",
+  "short_name": "TPG POS V8.5.7",
   "start_url": "./pos.html?v=8.5.6",
   "scope": "./",
   "display": "standalone",

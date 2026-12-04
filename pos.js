@@ -71,9 +71,9 @@ function lockButton(btn,locked,label='ກຳລັງດຳເນີນການ
 if(configured()) client=window.TPG_STABILITY.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY);
 else $('#loginStatus').textContent='ກະລຸນາກວດສອບ config.js';
 
-async function initSession(){if(!client)return;try{const session=await window.TPG_STABILITY.ensureSession();if(session)await enter(session.user)}catch(e){console.warn(e)}}
-$('#loginBtn').onclick=async()=>{if(!client)return;$('#loginStatus').textContent='ກຳລັງເຂົ້າລະບົບ...';const {data,error}=await client.auth.signInWithPassword({email:$('#email').value.trim(),password:$('#password').value});if(error)$('#loginStatus').textContent=error.message;else await enter(data.user)};
-$('#logoutBtn').onclick=async()=>{await client.auth.signOut();location.reload()};
+async function initSession(){if(!client)return;const b=document.getElementById('loginBtn');if(b.disabled)return;b.disabled=true;try{document.getElementById('loginStatus').textContent='Connecting...';const session=await window.TPG_STABILITY.ensureSession();if(!session)throw new Error('No session');await enter(session.user)}catch(e){document.getElementById('loginPanel').hidden=false;document.getElementById('loginStatus').textContent=e.message||String(e)}finally{b.disabled=false}}
+document.getElementById('loginBtn').onclick=initSession;
+document.getElementById('logoutBtn').onclick=()=>location.reload();
 async function enter(u){
   try{
     user=u;
@@ -83,7 +83,7 @@ async function enter(u){
       categories=cached.categories||[];menus=cached.menus||[];
       renderCategoryFilter();renderMenus();
     }
-    $('#loginPanel').hidden=true;$('#posApp').hidden=false;$('#logoutBtn').hidden=false;$('#posUser').textContent=u.email||'Staff';
+    $('#loginPanel').hidden=true;$('#posApp').hidden=false;$('#logoutBtn').hidden=true;$('#posUser').textContent=u.email||'Staff';
     // Critical POS data first; history is loaded only when the user opens History.
     await Promise.all([loadRestaurantSettings(),loadTables(),loadOpenOrders(),refreshLocks()]);
     renderAll(); setupRealtime();

@@ -38,6 +38,7 @@
     return state.refreshPromise;
   }
 
+  let guestPromise = null;
   async function ensureSession() {
     const client = state.client;
     if (!client) return null;
@@ -45,7 +46,14 @@
     const { data, error } = await client.auth.getSession();
     if (error && isAuthError(error)) return refresh(true);
     if (error) throw error;
-    if (!data?.session) return null;
+    if (!data?.session) {
+      if (!guestPromise) guestPromise = (async () => {
+        const {data, error} = await client.auth.signInAnonymously();
+        if (error) throw error;
+        return data.session;
+      })().finally(() => { guestPromise = null; });
+      return guestPromise;
+    }
 
     const expiresAt = Number(data.session.expires_at || 0) * 1000;
     if (expiresAt - Date.now() < 180_000) return refresh(true);
@@ -91,7 +99,7 @@
         autoRefreshToken: true,
         detectSessionInUrl: true,
         flowType: "pkce",
-        storageKey: "tpg-v83-final-auth",
+        storageKey: "tpg-v857-public-auth",
       },
       global: {
         headers: { "x-client-info": "tum-pa-guay-v8.3-final" },

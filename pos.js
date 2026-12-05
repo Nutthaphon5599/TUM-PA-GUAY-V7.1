@@ -97,6 +97,7 @@ async function enter(u){
 document.querySelectorAll('[data-view]').forEach(btn=>btn.onclick=async()=>{
   // V8.5.5.1: leaving the sale/table editing view means this device is finished editing that table.
   // Release immediately so another POS can open it without waiting for the safety timeout.
+  if(btn.dataset.view!=='sale')setCartOpen(false);
   if(btn.dataset.view!=='sale'&&lockedTableId)await releaseTableLock();
   document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b===btn));
   document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id===`view-${btn.dataset.view}`));
@@ -149,7 +150,7 @@ function renderMenus(){
   if(menuRenderFrame)cancelAnimationFrame(menuRenderFrame);
   menuRenderFrame=requestAnimationFrame(()=>{
     if(menuImageObserver)menuImageObserver.disconnect();
-    ensureMenuImageObserver();
+
     const frag=document.createDocumentFragment();
     filteredMenus().forEach((m,i)=>{
       const el=document.createElement('article');el.className='menu-card';
@@ -158,7 +159,7 @@ function renderMenus(){
       el.innerHTML=`<img alt="" loading="${eager?'eager':'lazy'}" decoding="async" fetchpriority="${eager?'high':'low'}"><div><h3>${m.name_lo||m.name_th||m.name_en}</h3><strong>${money(m.price)}</strong></div>`;
       const img=el.querySelector('img');
       img.onerror=()=>{img.onerror=null;img.src=placeholder(m.name_lo)};
-      if(eager||!menuImageObserver)img.src=src;else{img.dataset.src=src;img.src=placeholder('…');menuImageObserver.observe(img)}
+      img.src=src;
       el.onclick=()=>addToCart(m);frag.appendChild(el);
     });
     grid.replaceChildren(frag);
@@ -166,8 +167,8 @@ function renderMenus(){
 }
 let menuSearchTimer=0;$('#menuSearch').oninput=()=>{clearTimeout(menuSearchTimer);menuSearchTimer=setTimeout(renderMenus,60)};$('#categoryFilter').onchange=renderMenus;
 function pulseCartButton(){if(!cartToggleBtn)return;cartToggleBtn.classList.remove('cart-pulse');void cartToggleBtn.offsetWidth;cartToggleBtn.classList.add('cart-pulse');setTimeout(()=>cartToggleBtn.classList.remove('cart-pulse'),380)}
-function addToCart(m){const found=cart.find(x=>x.menu_item_id===m.id&&!x.variant);if(found)found.quantity++;else cart.push({menu_item_id:m.id,item_name:m.name_lo||m.name_th||m.name_en,unit_price:Number(m.price),quantity:1,variant:null,note:''});renderCart();if(window.innerWidth<=760)pulseCartButton()}
-function changeQty(i,d){if(!cart[i])return;cart[i].quantity+=d;if(cart[i].quantity<=0)cart.splice(i,1);renderCart()}
+function addToCart(m){if(orderSaving||tableSwitching)return;const found=cart.find(x=>x.menu_item_id===m.id&&!x.variant);if(found)found.quantity++;else cart.push({menu_item_id:m.id,item_name:m.name_lo||m.name_th||m.name_en,unit_price:Number(m.price),quantity:1,variant:null,note:''});renderCart();if(window.innerWidth<=760)pulseCartButton()}
+function changeQty(i,d){if(orderSaving||tableSwitching)return;if(!cart[i])return;cart[i].quantity+=d;if(cart[i].quantity<=0)cart.splice(i,1);renderCart()}
 function totals(){
   const itemTotal=cart.reduce((sum,x)=>sum+x.unit_price*x.quantity,0);
   const discount=Math.max(0,Number($('#discount').value||0));
@@ -194,23 +195,44 @@ function updatePaymentActions(){
   const cb=$('#mobileCheckBillBtn');
   if(cb)cb.hidden=!cart.length;
 }
-function renderCart(){$('#cartItems').innerHTML=cart.length?'':'<p class="empty">ແຕະເມນູເພື່ອເພີ່ມລົງບິນ</p>';cart.forEach((x,i)=>{const row=document.createElement('div');row.className='cart-row';row.innerHTML=`<div class="cart-item-main"><h4>${x.item_name}</h4><small>${money(x.unit_price)} × ${x.quantity} = ${money(x.unit_price*x.quantity)}</small><label class="item-note">ໝາຍເຫດ<input type="text" value="${String(x.note||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')}" placeholder="ເຊັ່ນ: ບໍ່ເຜັດ"></label><button class="remove" type="button">ລຶບລາຍການ</button></div><div class="qty"><button aria-label="ຫຼຸດ" type="button">−</button><b>${x.quantity}</b><button aria-label="ເພີ່ມ" type="button">+</button></div>`;const bs=row.querySelectorAll('.qty button');bs[0].onclick=()=>changeQty(i,-1);bs[1].onclick=()=>changeQty(i,1);row.querySelector('.remove').onclick=()=>{cart.splice(i,1);renderCart()};row.querySelector('.item-note input').oninput=e=>{cart[i].note=e.target.value};$('#cartItems').appendChild(row)});const t=totals(),count=cart.reduce((n,x)=>n+x.quantity,0);$('#cartCountBadge').textContent=count;const mobileTotal=$('#cartToggleTotal');if(mobileTotal)mobileTotal.textContent=money(t.grand);$('#subtotal').textContent=money(t.subtotal);$('#vatAmount').textContent=money(t.vat);$('#grandTotal').textContent=money(t.grand);updatePaymentActions()}
-$('#discount').oninput=renderCart;$('#vatRate').oninput=renderCart;$('#clearCartBtn').onclick=()=>{if(!cart.length||confirm('ລ້າງລາຍການທັງໝົດ?')){cart=[];renderCart()}};
+function renderCart(){$('#cartItems').innerHTML=cart.length?'':'<p class="empty">ແຕະເມນູເພື່ອເພີ່ມລົງບິນ</p>';cart.forEach((x,i)=>{const row=document.createElement('div');row.className='cart-row';row.innerHTML=`<div class="cart-item-main"><h4>${x.item_name}</h4><small>${money(x.unit_price)} × ${x.quantity} = ${money(x.unit_price*x.quantity)}</small><label class="item-note">ໝາຍເຫດ<input type="text" value="${String(x.note||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')}" placeholder="ເຊັ່ນ: ບໍ່ເຜັດ"></label><button class="remove" type="button">ລຶບລາຍການ</button></div><div class="qty"><button aria-label="ຫຼຸດ" type="button">−</button><b>${x.quantity}</b><button aria-label="ເພີ່ມ" type="button">+</button></div>`;const bs=row.querySelectorAll('.qty button');bs[0].onclick=()=>changeQty(i,-1);bs[1].onclick=()=>changeQty(i,1);row.querySelector('.remove').onclick=()=>{if(orderSaving||tableSwitching)return;cart.splice(i,1);renderCart()};row.querySelector('.item-note input').oninput=e=>{cart[i].note=e.target.value};$('#cartItems').appendChild(row)});const t=totals(),count=cart.reduce((n,x)=>n+x.quantity,0);$('#cartCountBadge').textContent=count;const mobileTotal=$('#cartToggleTotal');if(mobileTotal)mobileTotal.textContent=money(t.grand);$('#subtotal').textContent=money(t.subtotal);$('#vatAmount').textContent=money(t.vat);$('#grandTotal').textContent=money(t.grand);updatePaymentActions()}
+$('#discount').oninput=renderCart;$('#vatRate').oninput=renderCart;$('#clearCartBtn').onclick=()=>{if(orderSaving||tableSwitching)return;if(!cart.length||confirm('ລ້າງລາຍການທັງໝົດ?')){cart=[];renderCart()}};
 
 function generateOrderNo(){const d=new Date(),date=`${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`,time=`${String(d.getHours()).padStart(2,'0')}${String(d.getMinutes()).padStart(2,'0')}${String(d.getSeconds()).padStart(2,'0')}`;return `TPG-${date}-${time}-${Math.floor(Math.random()*90+10)}`}
+let orderSaving=false;
+async function findActiveTableOrder(tableId){
+  if(!tableId)return null;
+  const {data,error}=await client.from('orders').select('*').eq('table_id',tableId).in('status',['open','ready_to_pay']).maybeSingle();
+  if(error)throw error;
+  return data;
+}
 async function createOrUpdateOrder(status='open'){
+  if(orderSaving)throw new Error('ກຳລັງບັນທຶກ ກະລຸນາລໍຖ້າ');
+  orderSaving=true;
+  try{return await saveOrderInternal(status)}finally{orderSaving=false}
+}
+async function saveOrderInternal(status){
+  if(tableSwitching)throw new Error('ກຳລັງເປີດຕູບ');
   if(!cart.length)throw new Error('ຍັງບໍ່ມີລາຍການອາຫານ');
   const t=totals(),opt=$('#tableSelect').selectedOptions[0],tableId=$('#tableSelect').value||null,tableNumber=tableId?Number(opt.dataset.number):null;
   if(tableId && !(await acquireTableLock(tableId))) throw new Error('ຕູບນີ້ຖືກລັອກໂດຍອຸປະກອນອື່ນ');
+  if(currentOrder?.id && (currentOrder.table_id||null)!==tableId)throw new Error('ກະລຸນາເປີດບິນຂອງຕູບນີ້ກ່ອນ');
+  if(tableId){
+    const existing=await findActiveTableOrder(tableId);
+    if(existing && existing.id!==currentOrder?.id){
+      await offerExistingOrder(existing);
+      throw new Error('ຕູບນີ້ມີບິນເກົ່າແລ້ວ. ກວດລາຍການ ແລ້ວກົດອີກຄັ້ງ');
+    }
+  }
   const payload={table_id:tableId,table_number:tableNumber,status,note:$('#orderNote').value.trim()||null,subtotal:t.subtotal,discount:t.discount,vat_rate:t.vatRate,vat_amount:t.vat,vat_mode:t.vatMode,grand_total:t.grand};
   if(currentOrder?.id){const {error}=await client.from('orders').update(payload).eq('id',currentOrder.id).in('status',['open','ready_to_pay']).select('id').single();if(error)throw error;const {error:delError}=await client.from('order_items').delete().eq('order_id',currentOrder.id);if(delError)throw delError}
-  else{payload.order_number=generateOrderNo();payload.opened_by=user.id;const {data,error}=await client.from('orders').insert(payload).select().single();if(error)throw error;currentOrder=data}
+  else{payload.order_number=generateOrderNo();payload.opened_by=user.id;const {data,error}=await client.from('orders').insert(payload).select().single();if(error){if(error.code==='23505'&&tableId){const existing=await findActiveTableOrder(tableId);if(existing){await offerExistingOrder(existing);throw new Error('ຕູບນີ້ມີບິນແລ້ວ. ກວດລາຍການກ່ອນພິມ')}}throw error}currentOrder=data}
   const items=cart.map(x=>({...x,order_id:currentOrder.id}));const {error:itemError}=await client.from('order_items').insert(items);if(itemError)throw itemError;
   currentOrder={...currentOrder,...payload};updateOrderBadge();await loadOpenOrders();return currentOrder;
 }
 $('#saveOrderBtn').onclick=async()=>{const b=$('#saveOrderBtn');if(b.disabled)return;lockButton(b,true);try{await window.TPG_STABILITY.run(()=>createOrUpdateOrder('open'));alert('ບັນທຶກອໍເດີແລ້ວ')}catch(e){showError(e)}finally{lockButton(b,false)}};
-$('#newOrderBtn').onclick=()=>resetOrder(true);
-function resetOrder(confirmFirst=false){if(confirmFirst&&cart.length&&!confirm('ເປີດບິນໃໝ່ ແລະ ລ້າງລາຍການປັດຈຸບັນ?'))return;releaseTableLock().catch(console.warn);lastPaymentDetails=null;cart=[];currentOrder=null;$('#orderNote').value='';$('#discount').value=0;$('#vatRate').value=restaurantSettings.vat_rate;updateOrderBadge();renderCart()}
+$('#newOrderBtn').onclick=()=>{if(!orderSaving&&!tableSwitching)resetOrder(true)};
+function resetOrder(confirmFirst=false){if(confirmFirst&&cart.length&&!confirm('ເປີດບິນໃໝ່ ແລະ ລ້າງລາຍການປັດຈຸບັນ?'))return;releaseTableLock().catch(console.warn);lastPaymentDetails=null;cart=[];currentOrder=null;$('#tableSelect').value='';$('#tableSelect').dataset.previous='';$('#orderNote').value='';$('#discount').value=0;$('#vatRate').value=restaurantSettings.vat_rate;updateOrderBadge();renderCart()}
 function updateOrderBadge(){const pending=currentOrder?.status==='ready_to_pay';const label=currentOrder?.id?`${currentOrder.order_number} • ${currentOrder.table_number?'ຕູບ '+currentOrder.table_number:'Takeaway'}${pending?' • Pending Payment':''}`:'ບິນໃໝ່ (ຍັງບໍ່ບັນທຶກ)';$('#orderBadge').textContent=label;$('#orderBadge').classList.toggle('order-pending-badge',pending);$('#cartOrderNo').textContent=currentOrder?.order_number||'ບິນໃໝ່';updatePaymentActions()}
 
 async function openExistingOrder(order,silent=false){try{
@@ -220,13 +242,37 @@ async function openExistingOrder(order,silent=false){try{
     if(!mine && !(await acquireTableLock(order.table_id)))return;
   }
   const {data,error}=await client.from('order_items').select('*').eq('order_id',order.id).order('created_at');if(error)throw error;
-  const {data:fresh}=await client.from('orders').select('*').eq('id',order.id).single(); if(fresh)order=fresh;
+  const {data:fresh,error:freshError}=await client.from('orders').select('*').eq('id',order.id).single(); if(freshError)throw freshError;order=fresh;
   if(order.status==='paid'||order.status==='cancelled'){if(!silent)alert('ບິນນີ້ປິດແລ້ວ');await releaseTableLock();return}
-  currentOrder=order;cart=(data||[]).map(x=>({menu_item_id:x.menu_item_id,item_name:x.item_name,unit_price:Number(x.unit_price),quantity:x.quantity,variant:x.variant,note:x.note||''}));$('#tableSelect').value=order.table_id||'';$('#orderNote').value=order.note||'';$('#discount').value=Number(order.discount||0);$('#vatRate').value=Number(order.vat_rate||0);updateOrderBadge();renderCart();if(!silent)document.querySelector('[data-view="sale"]').click()
-}catch(e){if(!silent)showError(e);else console.warn(e)}}
-function renderTables(){if(!$('#tableGrid'))return;$('#tableGrid').innerHTML='';tables.forEach(t=>{const o=orders.find(x=>x.table_id===t.id),l=remoteLocks.find(x=>x.table_id===t.id&&x.device_id!==DEVICE_ID),el=document.createElement('article');el.className=`table-card ${o?(o.status==='ready_to_pay'?'ready':'busy'):''} ${l?'device-locked':''}`;el.innerHTML=`<h3>ຕູບ ${t.table_number}</h3><span>${o?(o.status==='ready_to_pay'?'ລໍຖ້າຄິດເງິນ':'ກຳລັງໃຊ້'):`ວ່າງ • ${t.capacity} ຄົນ`}</span>${l?`<small class="lock-label">🔒 ${lockOwnerText(l)}</small>`:''}${o?`<p>${money(o.grand_total)}</p>`:''}`;el.onclick=async()=>{if(o)await openExistingOrder(o);else{resetOrder(false);if(await acquireTableLock(t.id)){$('#tableSelect').value=t.id;document.querySelector('[data-view="sale"]').click()}}};$('#tableGrid').appendChild(el)})}
+  currentOrder=order;cart=(data||[]).map(x=>({menu_item_id:x.menu_item_id,item_name:x.item_name,unit_price:Number(x.unit_price),quantity:x.quantity,variant:x.variant,note:x.note||''}));$('#tableSelect').value=order.table_id||'';$('#tableSelect').dataset.previous=order.table_id||'';$('#orderNote').value=order.note||'';$('#discount').value=Number(order.discount||0);$('#vatRate').value=Number(order.vat_rate||0);updateOrderBadge();renderCart();if(!silent)document.querySelector('[data-view="sale"]').click();return true
+}catch(e){if(!silent)showError(e);else console.warn(e);return false}}
+function renderTables(){if(!$('#tableGrid'))return;$('#tableGrid').innerHTML='';tables.forEach(t=>{const o=orders.find(x=>x.table_id===t.id),l=remoteLocks.find(x=>x.table_id===t.id&&x.device_id!==DEVICE_ID),el=document.createElement('article');el.className=`table-card ${o?(o.status==='ready_to_pay'?'ready':'busy'):''} ${l?'device-locked':''}`;el.innerHTML=`<h3>ຕູບ ${t.table_number}</h3><span>${o?(o.status==='ready_to_pay'?'ລໍຖ້າຄິດເງິນ':'ກຳລັງໃຊ້'):`ວ່າງ • ${t.capacity} ຄົນ`}</span>${l?`<small class="lock-label">🔒 ${lockOwnerText(l)}</small>`:''}${o?`<p>${money(o.grand_total)}</p>`:''}`;el.onclick=async()=>{if(o)await openExistingOrder(o);else{resetOrder(false);if(await acquireTableLock(t.id)){$('#tableSelect').value=t.id;$('#tableSelect').dataset.previous=t.id;document.querySelector('[data-view="sale"]').click()}}};$('#tableGrid').appendChild(el)})}
 
-$('#tableSelect').addEventListener('change',async e=>{const id=e.target.value||null;if(!id){await releaseTableLock();return}if(!(await acquireTableLock(id))){e.target.value=currentOrder?.table_id||''}});
+async function offerExistingOrder(order){
+  const draft=cart.map(x=>({...x}));
+  if(draft.length && !confirm('ຕູບນີ້ມີບິນເກົ່າ. ເປີດບິນເກົ່າ ແລະ ເພີ່ມລາຍການໃໝ່ເຂົ້າໄປ?'))return false;
+  const ok=await openExistingOrder(order,true);
+  if(!ok)return false;
+  // Keep original items, notes and discount. Append draft separately for review.
+  cart.push(...draft);renderCart();return true;
+}
+let tableSwitching=false;
+$('#tableSelect').addEventListener('change',async e=>{
+  const select=e.target,id=select.value||null,previous=currentOrder?.table_id||select.dataset.previous||'';
+  if(orderSaving||tableSwitching){select.value=previous;return}
+  tableSwitching=true;select.disabled=true;
+  try{
+    if(currentOrder?.id && (currentOrder.table_id||null)!==id){
+      if(!confirm('ປ່ຽນຕູບ? ລາຍການທີ່ຍັງບໍ່ບັນທຶກຈະຫາຍໄປ')){select.value=previous;return}
+      cart=[];currentOrder=null;$('#orderNote').value='';$('#discount').value=0;updateOrderBadge();renderCart();
+    }
+    if(!id){await releaseTableLock();select.dataset.previous='';return}
+    if(!(await acquireTableLock(id))){select.value=previous;return}
+    const existing=await findActiveTableOrder(id);
+    if(existing&&existing.id!==currentOrder?.id){if(!(await offerExistingOrder(existing))){select.value=previous;await releaseTableLock();return}}
+    select.dataset.previous=id;
+  }catch(e){select.value=previous;showError(e)}finally{tableSwitching=false;select.disabled=false}
+});
 
 $('#refreshTables').onclick=async()=>{try{await loadOpenOrders();await loadTables()}catch(e){showError(e)}};
 
@@ -392,7 +438,7 @@ initSession();
 
 // V8.2 responsive cart drawer
 const cartPanel=$('#cartPanel'),cartToggleBtn=$('#cartToggleBtn'),cartCloseBtn=$('#cartCloseBtn');
-function setCartOpen(open){document.body.classList.toggle('cart-open',open);cartToggleBtn.setAttribute('aria-expanded',String(open))}
+function setCartOpen(open){document.body.classList.toggle('cart-open',open);cartToggleBtn.setAttribute('aria-expanded',String(open));if(open)cartPanel.scrollTop=0}
 cartToggleBtn.onclick=()=>setCartOpen(!document.body.classList.contains('cart-open'));
 cartCloseBtn.onclick=()=>setCartOpen(false);
 document.addEventListener('keydown',e=>{if(e.key==='Escape')setCartOpen(false)});
